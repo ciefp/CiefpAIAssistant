@@ -132,7 +132,7 @@ System & diagnostics:
 - Why did Enigma2 restart?
 - Search logs for ciefp
 
-* Weather:
+Weather:
 - What is the weather today?
 - Forecast for tomorrow in Novi Sad
 
@@ -154,10 +154,12 @@ General knowledge:
 - Explain the difference between Python2 and Python3
 
 ## Screenshots
-![Chat](screenshots/chat.png)
-![EPG Browser](screenshots/epg_browser.png)
-![Predefined Questions](screenshots/questions.png)
-![History](screenshots/history.png)
+![Logo](https://i.postimg.cc/d1TyX6Bj/ciefpaiassistant-1.jpg)
+![Chat](https://i.postimg.cc/NjsrYmY8/ciefpaiassistant-5.jpg)
+![EPG Browser](https://i.postimg.cc/66fSTxnc/ciefpaiassistant-3.jpg)
+![EPG Browser](https://i.postimg.cc/6qFGtmWp/ciefpaiassistant-4.jpg)
+![Predefined Questions](https://i.postimg.cc/mr0x33gM/ciefpaiassistant-2.jpg)
+![History](https://i.postimg.cc/ncHLQxWw/ciefpaiassistant-6.jpg)
 
 ## Changelog
 ### v1.0 (2026-12-19)
