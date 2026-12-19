@@ -30,7 +30,11 @@
 ---
 
 ## Description
-... (tvoj tekst) ...
+
+CiefpAI Assistant is an advanced AI assistant for Enigma2 receivers that combines the power of a large language model (Groq openai/gpt-oss-120b) with local data from your receiver. This is my 50th plugin, created in collaboration with artificial intelligence — and that is exactly why it is AI-inspired and built as a true „AI-native“ plugin for the Enigma2 community.
+
+What the plugin can do
+Chat with AI assistant — answers in Serbian, English, Croatian, Bosnian, German, and with auto language detection in any other language you ask in.
 
 ## Requirements
 - Enigma2 receiver (OpenATV 7.x/8.x, OpenPLi, OpenVision, ...)
