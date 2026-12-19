@@ -1,0 +1,8 @@
+
+Package: enigma2-plugin-extensions-ciefpaiaassistant
+Version: 0.1
+Description: CiefpAI Assistant - Intelligent Enigma2 AI Plugin
+Architecture: all
+Section: extra
+Priority: optional
+Maintainer: Ciefp
