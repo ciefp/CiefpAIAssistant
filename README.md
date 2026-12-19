@@ -125,7 +125,7 @@ The plugin has access to local tools that AI calls as needed:
 
 ## Example questions
 
-* System & diagnostics:
+System & diagnostics:
 - How much free disk space do I have?
 - What is the receiver temperature?
 - What is the system uptime?
@@ -136,19 +136,19 @@ The plugin has access to local tools that AI calls as needed:
 - What is the weather today?
 - Forecast for tomorrow in Novi Sad
 
-* EPG:
+EPG:
 - Show all sport channels
 - Show EPG for sport on 23.5E
 - Show EPG for movies on 19.2E
 - Which groups and thematic bouquets do I have?
 
-* Internet (real-time):
+Internet (real-time):
 - What football matches are on today?
 - What are the most popular movies right now?
 - Which TV series are currently popular?
 - Recommend a good movie for tonight
 
-*General knowledge:
+General knowledge:
 - What do you know about the Ashoka series?
 - How to create an Enigma2 plugin?
 - Explain the difference between Python2 and Python3
