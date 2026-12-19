@@ -98,69 +98,66 @@ Note: Besides predefined questions, you can also send regular messages via virtu
 ## Settings
 
 Option	Description
-Groq API Key	API key (or empty if using file)
-AI Model	Model (default: openai/gpt-oss-120b)
-Language	Response language: Auto (detect from question), sr, hr, bs, en, de
-Questions file	Predefined questions file (sr, en, + dynamic)
-Conversation History	Yes/No — save history
-Maximum Tokens	Max tokens for response
-Max Messages per Chat	Messages per chat (default 40)
-Max Saved Chats	Saved chats (default 20)
-Weather Location	City for weather forecast
-Weather Use IP Location	Yes/No — use IP geolocation
+- Groq API Key	API key (or empty if using file)
+- AI Model	Model (default: openai/gpt-oss-120b)
+- Language	Response language: Auto (detect from question), sr, hr, bs, en, de
+- Questions file	Predefined questions file (sr, en, + dynamic)
+- Conversation History	Yes/No — save history
+- Maximum Tokens	Max tokens for response
+- Max Messages per Chat	Messages per chat (default 40)
+- Max Saved Chats	Saved chats (default 20)
+- Weather Location	City for weather forecast
+- Weather Use IP Location	Yes/No — use IP geolocation
 
 ## Tools (tool calling)
 The plugin has access to local tools that AI calls as needed:
 
-get_system_info — system information
-get_log_summary — crash logs + debug log
-search_logs — search logs by keyword
-list_log_files — list log files
-get_weather — weather forecast
-search_epg — EPG search by keyword/genre/satellite
-search_epg_time — EPG search by time range
-list_groups — list thematic bouquets
-list_epg_sources — list EPG sources
-browser_search — internet search (real-time information)
+- get_system_info — system information
+- get_log_summary — crash logs + debug log
+- search_logs — search logs by keyword
+- list_log_files — list log files
+- get_weather — weather forecast
+- search_epg — EPG search by keyword/genre/satellite
+- search_epg_time — EPG search by time range
+- list_groups — list thematic bouquets
+- list_epg_sources — list EPG sources
+- browser_search — internet search (real-time information)
 
 ## Example questions
 
-System & diagnostics:
-How much free disk space do I have?
-What is the receiver temperature?
-What is the system uptime?
-Why did Enigma2 restart?
-Search logs for ciefp
+* System & diagnostics:
+- How much free disk space do I have?
+- What is the receiver temperature?
+- What is the system uptime?
+- Why did Enigma2 restart?
+- Search logs for ciefp
 
-Weather:
-What is the weather today?
-Forecast for tomorrow in Novi Sad
+* Weather:
+- What is the weather today?
+- Forecast for tomorrow in Novi Sad
 
-EPG:
-Show all sport channels
-Show EPG for sport on 23.5E
-Show EPG for movies on 19.2E
-Which groups and thematic bouquets do I have?
+* EPG:
+- Show all sport channels
+- Show EPG for sport on 23.5E
+- Show EPG for movies on 19.2E
+- Which groups and thematic bouquets do I have?
 
-Internet (real-time):
-What football matches are on today?
-What are the most popular movies right now?
-Which TV series are currently popular?
-Recommend a good movie for tonight
+* Internet (real-time):
+- What football matches are on today?
+- What are the most popular movies right now?
+- Which TV series are currently popular?
+- Recommend a good movie for tonight
 
-General knowledge:
-What do you know about the Ashoka series?
-How to create an Enigma2 plugin?
-Explain the difference between Python2 and Python3
+*General knowledge:
+- What do you know about the Ashoka series?
+- How to create an Enigma2 plugin?
+- Explain the difference between Python2 and Python3
 
 ## Screenshots
 ![Chat](screenshots/chat.png)
 ![EPG Browser](screenshots/epg_browser.png)
 ![Predefined Questions](screenshots/questions.png)
 ![History](screenshots/history.png)
-
-## Troubleshooting
-... (tvoj tekst) ...
 
 ## Changelog
 ### v1.0 (2026-12-19)
