@@ -46,11 +46,24 @@ config.plugins.ciefpai.api_key = ConfigText(
     default="",
     fixed_size=False
 )
-
 config.plugins.ciefpai.model = ConfigSelection(
     default="openai/gpt-oss-120b",
     choices=[
         ("openai/gpt-oss-120b", "GPT OSS 120B"),
+        ("qwen/qwen3.8-27b", "Qwen 3.8 27B"),
+        ("openai/gpt-oss-20b", "GPT OSS 20B"),
+        ("llama-3.1-8b-instant", "Llama 3.1 8B Instant"),
+    ]
+)
+
+config.plugins.ciefpai.fallback_enabled = ConfigYesNo(
+    default=True
+)
+
+config.plugins.ciefpai.fallback_model = ConfigSelection(
+    default="qwen/qwen3.8-27b",
+    choices=[
+        ("qwen/qwen3.8-27b", "Qwen 3.8 27B"),
         ("openai/gpt-oss-20b", "GPT OSS 20B"),
         ("llama-3.1-8b-instant", "Llama 3.1 8B Instant"),
     ]

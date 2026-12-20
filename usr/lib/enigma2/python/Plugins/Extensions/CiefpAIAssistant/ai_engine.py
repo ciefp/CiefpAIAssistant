@@ -6,6 +6,24 @@ import threading
 
 from .settings import config, API_KEY_FILE
 
+import re
+import time
+
+_THINK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+_COOLDOWN_SECONDS = 300  # 5 min pauza za model koji je vratio 429
+_FALLBACK_CANDIDATES = (
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+    "llama-3.1-8b-instant",
+)
+
+
+def _strip_think_tags(text):
+    if not text:
+        return text
+    cleaned = _THINK_RE.sub("", text).strip()
+    return cleaned or text.strip()
+
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 TOOLS = [
@@ -316,8 +334,6 @@ def _execute_tool(name, arguments=None):
         return "Error executing tool " + name + ": " + str(e)
 
     return "Unknown tool: " + name
-
-
 class GroqAI:
 
     def __init__(self):
@@ -328,12 +344,41 @@ class GroqAI:
         self.max_tokens = config.plugins.ciefpai.max_tokens.value
         self.language = config.plugins.ciefpai.language.value
 
+        fallback_cfg = getattr(config.plugins.ciefpai, "fallback_enabled", None)
+        fallback_model_cfg = getattr(config.plugins.ciefpai, "fallback_model", None)
+        self.fallback_enabled = bool(fallback_cfg.value) if fallback_cfg is not None else True
+        self.fallback_model = (
+            fallback_model_cfg.value if fallback_model_cfg is not None else "qwen/qwen3.8-27b"
+        )
+
+        self._cooldowns = {}
+        self.last_model_used = self.model
+        self.last_was_fallback = False
+
     def reload(self):
+        cooldowns = getattr(self, "_cooldowns", {})
         self.__init__()
+        self._cooldowns = cooldowns
+
+    def _build_model_chain(self, primary_model):
+        now = time.time()
+        ordered = [primary_model]
+        if self.fallback_enabled:
+            if self.fallback_model:
+                ordered.append(self.fallback_model)
+            ordered.extend(_FALLBACK_CANDIDATES)
+
+        unique = []
+        for m in ordered:
+            if m and m not in unique:
+                unique.append(m)
+
+        available = [m for m in unique if self._cooldowns.get(m, 0) <= now]
+        return available if available else [primary_model]
 
     def ask(self, messages, callback):
         api_key = self.api_key
-        model = self.model
+        primary_model = self.model
         max_tokens = self.max_tokens
         system_prompt = _build_system_prompt()
 
@@ -351,15 +396,16 @@ class GroqAI:
                 ]
                 conversation.extend(messages)
 
-                answer = self._call_api(
-                    api_key, model, max_tokens,
-                    conversation, callback
+                answer, used_model, used_fallback = self._call_with_fallback(
+                    api_key, primary_model, max_tokens, conversation
                 )
-                if answer is None:
-                    return
+                self.last_model_used = used_model
+                self.last_was_fallback = used_fallback
 
                 if isinstance(answer, dict) and answer.get("tool_calls"):
-                    message = answer
+                    message = dict(answer)
+                    if isinstance(message.get("content"), str):
+                        message["content"] = _strip_think_tags(message["content"])
                     conversation.append(message)
 
                     for tool_call in message["tool_calls"]:
@@ -376,19 +422,21 @@ class GroqAI:
                             "content": tool_result
                         })
 
-                    final = self._call_api(
-                        api_key, model, max_tokens,
-                        conversation, callback
+                    final, final_model, final_fallback = self._call_with_fallback(
+                        api_key, used_model, max_tokens, conversation
                     )
-                    if final is None:
-                        return
-                    if isinstance(final, dict) and final.get("content"):
-                        callback(final["content"], None)
+                    self.last_model_used = final_model
+                    self.last_was_fallback = used_fallback or final_fallback
+
+                    content = final.get("content") if isinstance(final, dict) else None
+                    if content:
+                        callback(_strip_think_tags(content), None)
                     else:
                         callback("(no response)", None)
                 else:
-                    if isinstance(answer, dict) and answer.get("content"):
-                        callback(answer["content"], None)
+                    content = answer.get("content") if isinstance(answer, dict) else None
+                    if content:
+                        callback(_strip_think_tags(content), None)
                     else:
                         callback("(no response)", None)
 
@@ -405,15 +453,62 @@ class GroqAI:
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
 
-    def _call_api(self, api_key, model, max_tokens, conversation, callback):
+    def _call_with_fallback(self, api_key, primary_model, max_tokens, conversation):
+        chain = self._build_model_chain(primary_model)
+        last_error = None
+
+        for idx, model in enumerate(chain):
+            is_fallback = (model != primary_model)
+            try:
+                message = self._call_api_with_tool_retry(
+                    api_key, model, max_tokens, conversation
+                )
+                return message, model, is_fallback
+            except urllib.error.HTTPError as err:
+                last_error = err
+                code = getattr(err, "code", None)
+                if code in (429, 503):
+                    self._cooldowns[model] = time.time() + _COOLDOWN_SECONDS
+                    if idx < len(chain) - 1:
+                        continue
+                raise
+            except Exception as err:
+                last_error = err
+                if idx < len(chain) - 1 and self.fallback_enabled:
+                    continue
+                raise
+
+        if last_error is not None:
+            raise last_error
+        raise Exception("No available Groq model in fallback chain.")
+
+    def _call_api_with_tool_retry(self, api_key, model, max_tokens, conversation):
+        try:
+            return self._call_api(
+                api_key, model, max_tokens, conversation, include_tools=True
+            )
+        except urllib.error.HTTPError as err:
+            if getattr(err, "code", None) in (400, 404):
+                try:
+                    body = err.read().decode("utf-8")
+                except Exception:
+                    body = ""
+                if "browser_search" in body or "tool" in body.lower():
+                    return self._call_api(
+                        api_key, model, max_tokens, conversation, include_tools=False
+                    )
+            raise
+
+    def _call_api(self, api_key, model, max_tokens, conversation, include_tools=True):
         payload = {
             "model": model,
             "messages": conversation,
             "temperature": 0.5,
             "max_tokens": max_tokens,
-            "tools": TOOLS + [{"type": "browser_search"}],
-            "tool_choice": "auto",
         }
+        if include_tools:
+            payload["tools"] = TOOLS + [{"type": "browser_search"}]
+            payload["tool_choice"] = "auto"
 
         data = json.dumps(payload).encode("utf-8")
         headers = {

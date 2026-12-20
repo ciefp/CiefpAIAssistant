@@ -138,9 +138,9 @@ class CiefpAIMain(Screen):
         self["help"] = Label(
             "OK: Menu   GREEN: Send   "
             "YELLOW: New chat   BLUE: Settings   "
-            "INFO: History   EXIT: Close"
+            "INFO/MENU: History   EXIT: Close"
         )
-
+        
         self.ai = GroqAI()
         self.chat_id = new_chat_id()
         self.messages = []
@@ -151,15 +151,15 @@ class CiefpAIMain(Screen):
 
         self.poll_timer = eTimer()
         self.poll_timer.callback.append(self.check_result)
-
         self["actions"] = ActionMap(
-            ["OkCancelActions", "ColorActions", "DirectionActions", "InfoActions"],
+            ["OkCancelActions", "ColorActions", "DirectionActions", "InfoActions", "MenuActions"],
             {
                 "ok": self.open_choice_menu,
                 "green": self.send_message,
                 "yellow": self.new_chat,
                 "blue": self.open_settings,
                 "info": self.open_history,
+                "menu": self.open_history,  # ← dodato: MENU takođe otvara History
                 "cancel": self.close_screen,
                 "up": self.scroll_up,
                 "down": self.scroll_down,
@@ -169,11 +169,13 @@ class CiefpAIMain(Screen):
             -1
         )
 
-
         self.onClose.append(self.__onClose)
+        self.onLayoutFinish.append(self._on_layout_finish)
 
-        self.update_chat()
         self.refresh_status()
+
+    def _on_layout_finish(self):
+        self.update_chat()
 
     def refresh_status(self):
         if self.busy:
@@ -331,6 +333,11 @@ class CiefpAIMain(Screen):
         self.update_chat()
         self.refresh_status()
 
+        if not error and getattr(self.ai, "last_was_fallback", False):
+            short_name = getattr(self.ai, "last_model_used", "").split("/")[-1]
+            if short_name:
+                self["status"].setText("FALLBACK: " + short_name)
+
     def update_chat(self):
         lines = []
         for message in self.messages:
@@ -340,7 +347,10 @@ class CiefpAIMain(Screen):
                 content = _clean_markdown(content)
             lines.append(name + ":\n" + content + "\n")
         self["chat"].setText("\n".join(lines))
-        self["chat"].lastPage()
+        try:
+            self["chat"].lastPage()
+        except Exception:
+            pass
 
     def new_chat(self):
         if self.busy:
