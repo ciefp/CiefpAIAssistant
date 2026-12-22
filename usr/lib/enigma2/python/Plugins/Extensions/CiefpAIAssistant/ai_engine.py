@@ -165,6 +165,50 @@ TOOLS = [
             "parameters": {"type": "object", "properties": {}, "required": []}
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_geolocation",
+            "description": (
+                "Get geolocation information for the receiver's public IP: "
+                "IP address, city, region, country, latitude, longitude, "
+                "timezone, ISP, ASN."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": []}
+    }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_satellite_info",
+            "description": (
+                "Get satellite transponder and channel information from "
+                "satellites.xml and lamedb. Use when the user asks about "
+                "satellite frequencies, transponders, symbol rate, FEC, "
+                "polarization, or which channels are on a satellite."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "satellite": {
+                        "type": "string",
+                        "description": (
+                            "Satellite position like '19.2E', '16.0E', "
+                             "'23.5E', '13.0E', or 'active'."
+                        )
+                    },
+                    "service": {
+                        "type": "string",
+                        "description": (
+                            "Optional service name to look up its transponder "
+                            "(e.g. 'RTS 1', 'Arena Sport 1')."
+                        )
+                    }
+                },
+                "required": []
+            }
+        }
+    },
 ]
 
 
@@ -213,12 +257,15 @@ def _build_system_prompt():
         "Never invent satellite frequencies, EPG events, "
         "system information or diagnostic results.\n\n"
         "If information is unavailable, say so.\n\n"
-        "You have access to local tools:\n"
+                "You have access to local tools:\n"
         "- get_system_info: system state\n"
         "- get_log_summary: crash logs + debug log tail\n"
         "- search_logs: search logs by keyword\n"
         "- list_log_files: list log files\n"
         "- get_weather: current weather and short forecast\n"
+        "- get_geolocation: public IP, city, region, country, ISP, ASN\n"
+        "- get_satellite_info: transponders (frequency, polarization, SR, FEC) "
+        "and channels for a satellite or a specific service name\n"
         "- search_epg: search EPG by keyword, group/genre, and/or satellite\n"
         "- search_epg_time: search EPG in a time range (optional group/satellite)\n"
         "- list_groups: list group/genre markers and thematic bouquets\n"
@@ -267,6 +314,45 @@ def _build_system_prompt():
         "and EPG titles/descriptions containing 'sport'. "
         "If nothing is found, report that no sport channels were found "
         "on that satellite — do NOT say '(no response)'.\n\n"
+        "Use get_geolocation when the user asks about their IP address, "
+        "location, ISP, or geolocation.\n\n"
+        "CRITICAL RULE about satellite information:\n"
+        "When the user asks about satellite frequencies, transponders, symbol rate, "
+        "FEC, polarization, or which channels are on a satellite:\n"
+        "1. FIRST, ALWAYS call the local tool get_satellite_info (with satellite "
+        "and/or service parameter). This gives the exact data from the user's "
+        "satellites.xml and lamedb — the data the receiver actually uses.\n"
+        "2. THEN, if the question is about a specific channel or transponder, "
+        "call browser_search to check if the frequency has changed on the internet "
+        "(e.g. LyngSat, KingOfSat, SatSearch).\n"
+        "3. COMPARE the local data with the internet data:\n"
+        "   - If they are IDENTICAL: state that the local lamedb data matches "
+        "the current internet data, and show the frequency/parameters once.\n"
+        "   - If they DIFFER: show BOTH sets of data clearly — "
+        "'Local (lamedb): ...' and 'Internet (LyngSat/KingOfSat): ...' — "
+        "and note that the frequency may have changed and the user should "
+        "rescan or update the channel list.\n"
+        "   - If internet data is unavailable: show only local data and say "
+        "'Internet check unavailable'.\n"
+        "NEVER skip step 1. NEVER use browser_search alone for frequencies "
+        "when get_satellite_info can provide local data.\n\n"
+        "Satellite info formatting:\n"
+        "When showing frequency data, use this format:\n"
+        "  Channel: <name>\n"
+        "  Satellite: <position>\n"
+        "  Frequency: <freq> MHz\n"
+        "  Polarization: <H/V/L/R>\n"
+        "  Symbol Rate: <sr> kS/s\n"
+        "  FEC: <fec>\n"
+        "  System: <DVB-S/DVB-S2>\n"
+        "  Modulation: <QPSK/8PSK/...>\n"
+        "If comparing local vs internet, use two blocks:\n"
+        "  [Local lamedb]\n"
+        "  ...\n"
+        "  [Internet]\n"
+        "  ...\n"
+        "  [Comparison]\n"
+        "  Identical / Different (explain)\n\n"
         + lang_instruction + "\n"
     )
 
@@ -300,6 +386,17 @@ def _execute_tool(name, arguments=None):
                 loc = config.plugins.ciefpai.weather_location.value
             days = arguments.get("days", 1)
             return format_weather(location=loc, days=days)
+        
+        if name == "get_geolocation":
+            from .modules.geolocation import format_geolocation
+            return format_geolocation()
+
+        if name == "get_satellite_info":
+            from .modules.satellite_info import format_satellite_info
+            return format_satellite_info(
+                satellite=arguments.get("satellite"),
+                service=arguments.get("service")
+            )
 
         if name == "search_epg":
             from .modules.epg_search import format_epg_search

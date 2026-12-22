@@ -26,7 +26,7 @@ from .epg_browser_screen import CiefpAIEPGBrowser
 from .predefined import ensure_question_files, refresh_questions_config
 import re
 
-PLUGIN_VERSION = "1.2"
+PLUGIN_VERSION = "1.3"
 
 UPDATE_VERSION_URL = (
     "https://raw.githubusercontent.com/ciefp/CiefpAIAssistant/main/version.txt"

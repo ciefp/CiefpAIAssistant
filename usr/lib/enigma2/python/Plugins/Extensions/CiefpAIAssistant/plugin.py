@@ -2,7 +2,7 @@ from Plugins.Plugin import PluginDescriptor
 from .main import CiefpAIMain
 from .predefined import ensure_question_files
 
-PLUGIN_VERSION = "1.2"
+PLUGIN_VERSION = "1.3"
 PLUGIN_NAME = "CiefpAI Assistant"
 
 def main(session, **kwargs):
