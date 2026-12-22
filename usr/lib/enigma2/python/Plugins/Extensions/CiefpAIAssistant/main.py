@@ -7,7 +7,11 @@ from Components.ScrollLabel import ScrollLabel
 from Components.Input import Input
 from Components.Pixmap import Pixmap
 from enigma import eTimer
+import os
+import shutil
 
+from enigma import eTimer, eConsoleAppContainer
+from Screens.MessageBox import MessageBox
 from . import settings
 from .settings import config
 from .ai_engine import GroqAI
@@ -22,6 +26,16 @@ from .epg_browser_screen import CiefpAIEPGBrowser
 from .predefined import ensure_question_files, refresh_questions_config
 import re
 
+PLUGIN_VERSION = "1.2"
+
+UPDATE_VERSION_URL = (
+    "https://raw.githubusercontent.com/ciefp/CiefpAIAssistant/main/version.txt"
+)
+UPDATE_COMMAND = (
+    "wget -q --no-check-certificate "
+    "https://raw.githubusercontent.com/ciefp/CiefpAIAssistant/main/installer.sh "
+    "-O - | /bin/sh"
+)
 
 def _clean_markdown(text):
     """
@@ -98,6 +112,17 @@ class CiefpAIMain(Screen):
             foregroundColor="#FFFFFF"
             backgroundColor="#24364D"
             />
+            
+        <widget name="update_status"
+            position="50,1060"
+            size="1500,30"
+            font="Regular;20"
+            foregroundColor="#ffcc00"
+            backgroundColor="#011a2e"
+            halign="right"
+            valign="center"
+            transparent="1"
+            />    
 
         <widget name="logo"
             pixmap="/usr/lib/enigma2/python/Plugins/Extensions/CiefpAIAssistant/logo.png"
@@ -140,6 +165,13 @@ class CiefpAIMain(Screen):
             "YELLOW: New chat   BLUE: Settings   "
             "INFO/MENU: History   EXIT: Close"
         )
+        self["update_status"] = Label("")
+        self.version_check_in_progress = False
+        self.version_buffer = b""
+
+        self.container = eConsoleAppContainer()
+        self.container.appClosed.append(self.command_finished)
+        self.container.dataAvail.append(self.version_data_avail)
         
         self.ai = GroqAI()
         self.chat_id = new_chat_id()
@@ -173,6 +205,7 @@ class CiefpAIMain(Screen):
         self.onLayoutFinish.append(self._on_layout_finish)
 
         self.refresh_status()
+        self.onLayoutFinish.append(self.check_for_updates)
 
     def _on_layout_finish(self):
         self.update_chat()
@@ -184,6 +217,109 @@ class CiefpAIMain(Screen):
             self["status"].setText("AI READY")
         else:
             self["status"].setText("API KEY NOT CONFIGURED")
+
+    # === UPDATE SYSTEM METHODS ===
+
+    def check_for_updates(self):
+        """Proveri da li postoji nova verzija plugina."""
+        if self.version_check_in_progress:
+            return
+        self.version_check_in_progress = True
+        self.version_buffer = b""
+        self.showUpdateStatus("Checking update...")
+        try:
+            self.container.execute(
+                "wget -q --no-check-certificate -O - " + UPDATE_VERSION_URL
+            )
+        except Exception as e:
+            self.version_check_in_progress = False
+            self.showUpdateStatus("Update error")
+            print("[CiefpAI-UPDATE] Error starting update check:", e)
+
+    def version_data_avail(self, data):
+        """Prima podatke od wget komande (version.txt)."""
+        if not self.version_check_in_progress:
+            return
+        self.version_buffer += data
+
+    def command_finished(self, retval):
+        """Obradi završetak wget komande za proveru verzije ili update."""
+        if not self.version_check_in_progress:
+            # Ovo je kraj update komande
+            self.update_completed(retval)
+            return
+
+        self.version_check_in_progress = False
+
+        if retval == 0:
+            try:
+                remote_version = self.version_buffer.decode("utf-8").strip()
+                print("[CiefpAI-UPDATE] Remote:", remote_version, "Local:", PLUGIN_VERSION)
+
+                if remote_version and remote_version > PLUGIN_VERSION:
+                    self.showUpdateStatus(f"Update v{remote_version} available!")
+                    self.session.openWithCallback(
+                        self.start_update,
+                        MessageBox,
+                        "New version available!\n\n"
+                        "Current: v" + PLUGIN_VERSION + "\n"
+                                                        "Available: v" + remote_version + "\n\n"
+                                                                                          "Install now?",
+                        MessageBox.TYPE_YESNO
+                    )
+                else:
+                    self.showUpdateStatus("Up to date")
+            except Exception as e:
+                print("[CiefpAI-UPDATE] Error parsing version:", e)
+                self.showUpdateStatus("Version error")
+        else:
+            self.showUpdateStatus("No internet")
+
+    def start_update(self, answer):
+        """Pokreni update ako je korisnik potvrdio."""
+        if not answer:
+            self.showUpdateStatus("Update cancelled")
+            return
+        try:
+            self.showUpdateStatus("Updating...")
+            self.container.execute(UPDATE_COMMAND)
+        except Exception as e:
+            print("[CiefpAI-UPDATE] Error starting update:", e)
+            self.showUpdateStatus("Update error")
+
+    def update_completed(self, retval):
+        """Obradi završetak update-a."""
+        if retval == 0:
+            self.session.openWithCallback(
+                self.restart_plugin,
+                MessageBox,
+                "Update successful!\n\nRestart plugin now?",
+                MessageBox.TYPE_YESNO
+            )
+        else:
+            self.showUpdateStatus("Update failed")
+            self.session.open(
+                MessageBox,
+                "Update failed! Please try again later.",
+                MessageBox.TYPE_ERROR
+            )
+
+    def restart_plugin(self, answer):
+        """Restartuje plugin ako je korisnik potvrdio."""
+        if answer:
+            self.close()
+            self.session.open(CiefpAIMain)
+        else:
+            self.showUpdateStatus("Restart needed")
+
+    def showUpdateStatus(self, text=""):
+        """Prikazuje tekst u update_status labelu."""
+        if "update_status" not in self:
+            return
+        if text:
+            self["update_status"].setText(text)
+        else:
+            self["update_status"].setText("")
 
     def open_choice_menu(self):
         if self.busy:
