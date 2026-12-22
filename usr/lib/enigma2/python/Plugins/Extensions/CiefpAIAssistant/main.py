@@ -114,13 +114,13 @@ class CiefpAIMain(Screen):
             />
             
         <widget name="update_status"
-            position="50,1060"
-            size="1500,30"
-            font="Regular;20"
+            position="1300,1010"
+            size="200,45"
+            font="Regular;24"
             foregroundColor="#ffcc00"
             backgroundColor="#011a2e"
             halign="right"
-            valign="center"
+            valign="left"
             transparent="1"
             />    
 
@@ -133,7 +133,7 @@ class CiefpAIMain(Screen):
             
         <widget name="help"
             position="50,1010"
-            size="1500,45"
+            size="1250,45"
             font="Regular;24"
             foregroundColor="#03a819"
             backgroundColor="#011a2e"
