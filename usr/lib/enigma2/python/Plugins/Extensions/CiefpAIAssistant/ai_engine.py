@@ -209,6 +209,31 @@ TOOLS = [
             }
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_latest_crash_log",
+            "description": (
+                "Read the latest Enigma2 crash log (enigma2_crash_*.log). "
+                "Use when the user asks to check the crash log, "
+                "show the error, or analyze why Enigma2 crashed."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": []}
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "extract_crash_info",
+            "description": (
+                "Extract structured crash info from the latest crash log: "
+                "file, line, error type, message, traceback. "
+                "Use when you need to know exactly which file and line "
+                "caused the crash, or to find a fix."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": []}
+        }
+    },
 ]
 
 
@@ -231,14 +256,17 @@ def _build_system_prompt():
         "bs": "Bosnian",
         "en": "English",
         "de": "German",
+        "tr": "Türkçe",
     }
     if lang == "auto":
         lang_instruction = (
-            "Detect the language of the user's message and respond "
-            "in that same language. If the user writes in Serbian, "
-            "respond in Serbian; if in Arabic, respond in Arabic; "
-            "if in English, respond in English; etc. "
-            "If the language is ambiguous, default to Serbian (Latin script)."
+            "CRITICAL: Detect the language of the user's message and respond "
+            "in that same language. If the user writes in English, respond "
+            "in English. If in Serbian, respond in Serbian. If in German, "
+            "respond in German. If in Arabic, respond in Arabic. "
+            "DO NOT default to Serbian unless the message is ambiguous. "
+            "The language of your response MUST match the language of the "
+            "user's question."
         )
     else:
         lang_name = lang_map.get(lang, "English")
@@ -353,6 +381,33 @@ def _build_system_prompt():
         "  ...\n"
         "  [Comparison]\n"
         "  Identical / Different (explain)\n\n"
+        "CRASH ANALYSIS:\n"
+        "When the user asks to check the crash log or find the error:\n"
+        "1. Call extract_crash_info to get the file, line, error type, and traceback.\n"
+        "2. Show the exact error message and traceback in a clear format:\n"
+        "   File: <path>\n"
+        "   Line: <line>\n"
+        "   Error: <type>: <message>\n"
+        "   Traceback:\n"
+        "   <traceback>\n"
+        "3. Then, if the user asks for a fix ('Pronađi fajl i pokušaj da nađeš rešenje'):\n"
+        "   a. If the file path is on the receiver, call read_latest_crash_log or "
+        "      check if the file exists.\n"
+        "   b. Use browser_search to search for the error message + plugin name "
+        "      (e.g. 'AttributeError NoneType has no attribute move enigma2 plugin').\n"
+        "   c. If you find a known fix (e.g. from GitHub, forums, OpenATV/OpenPLi "
+        "      forums), explain it clearly and provide the exact code change if possible.\n"
+        "   d. If you cannot find a solution, say: 'Nisam mogao da pronađem rešenje "
+        "      za ovu grešku. Preporučujem da pitate na Enigma2 forumu ili GitHub "
+        "      issue-u.'\n\n"
+        "When extract_crash_info returns data, ALWAYS show the full result "
+        "to the user in the format:\n"
+        "  File: <path>\n"
+        "  Line: <line>\n"
+        "  Error: <type>: <message>\n"
+        "  Traceback:\n"
+        "  <traceback>\n"
+        "Do NOT say '(no response)' or stop without showing the data.\n\n"
         + lang_instruction + "\n"
     )
 
@@ -427,10 +482,43 @@ def _execute_tool(name, arguments=None):
             from .modules.epg_search import list_epg_sources
             return list_epg_sources()
 
+        if name == "read_latest_crash_log":
+            from .modules.log_analyzer import read_latest_crash_log
+            result = read_latest_crash_log(max_lines=100)
+            if result:
+                if len(result) > 2000:
+                    result = result[:2000] + "\n... (truncated)"
+                return result
+            return "No crash log found. Checked /home/root/logs, /tmp, /var/log."
+
+        if name == "extract_crash_info":
+            from .modules.log_analyzer import extract_crash_info
+            info = extract_crash_info()
+            if not info or "error" in info:
+                err = info.get("error", "No crash log found.") if isinstance(info, dict) else "No crash log found."
+                return err
+            lines = []
+            if info.get("file"):
+                lines.append("File: " + info["file"])
+            if info.get("line"):
+                lines.append("Line: " + str(info["line"]))
+            if info.get("error"):
+                lines.append("Error: " + info["error"] + ": " + (info.get("message") or ""))
+            if info.get("traceback"):
+                tb = info["traceback"]
+                if len(tb) > 800:
+                    tb = tb[:800] + "\n... (truncated)"
+                lines.append("")
+                lines.append("Traceback:")
+                lines.append(tb)
+            return "\n".join(lines) if lines else "No crash info found."
+
+
     except Exception as e:
         return "Error executing tool " + name + ": " + str(e)
 
     return "Unknown tool: " + name
+
 class GroqAI:
 
     def __init__(self):
@@ -513,6 +601,8 @@ class GroqAI:
                         except Exception:
                             args = {}
                         tool_result = _execute_tool(fn_name, args)
+                        if not isinstance(tool_result, str):
+                            tool_result = str(tool_result) if tool_result is not None else "(no result)"
                         conversation.append({
                             "role": "tool",
                             "tool_call_id": tool_call["id"],

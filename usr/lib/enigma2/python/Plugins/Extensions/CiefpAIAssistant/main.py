@@ -20,13 +20,17 @@ from .history import (
 )
 from .settings_screen import CiefpAISettings
 from .history_screen import CiefpAIHistory
-from .history import new_chat_id, save_chat
 from .questions_screen import CiefpAIQuestions
 from .epg_browser_screen import CiefpAIEPGBrowser
 from .predefined import ensure_question_files, refresh_questions_config
+try:
+    from .crash_log_screen import CiefpAICrashLogScreen
+except Exception as e:
+    print("[CiefpAI] crash_log_screen import error:", e)
+    CiefpAICrashLogScreen = None
 import re
 
-PLUGIN_VERSION = "1.3"
+PLUGIN_VERSION = "1.4"
 
 UPDATE_VERSION_URL = (
     "https://raw.githubusercontent.com/ciefp/CiefpAIAssistant/main/version.txt"
@@ -63,6 +67,8 @@ def _clean_markdown(text):
     s = re.sub(r'`(.+?)`', r'\1', s)
     # ukloni markdown tabelarne separatore |---|---|
     s = re.sub(r'\|[\s\-:|]+\|', '', s)
+    s = re.sub(r'<br\s*/?>', '\n', s, flags=re.IGNORECASE)
+    s = re.sub(r'^\s*\|.*\|\s*$', '', s, flags=re.MULTILINE)
     # ukloni višak praznih linija (3+ -> 2)
     s = re.sub(r'\n{3,}', '\n\n', s)
     return s
@@ -120,7 +126,7 @@ class CiefpAIMain(Screen):
             foregroundColor="#ffcc00"
             backgroundColor="#011a2e"
             halign="right"
-            valign="left"
+            valign="center"
             transparent="1"
             />    
 
@@ -328,6 +334,7 @@ class CiefpAIMain(Screen):
             ("Open Virtual Keyboard", "keyboard"),
             ("Open Predefined Questions", "questions"),
             ("EPG Browser (local, no AI)", "epg_browser"),
+            ("Crash Log Viewer (local)", "crash_log"),  # ← NOVO
         ]
         self.session.openWithCallback(
             self.choice_callback,
@@ -346,6 +353,8 @@ class CiefpAIMain(Screen):
             self.open_questions()
         elif action == "epg_browser":
             self.open_epg_browser()
+        elif action == "crash_log":
+            self.open_crash_log_viewer()
 
     def open_epg_browser(self):
         if self.busy:
@@ -395,6 +404,23 @@ class CiefpAIMain(Screen):
         self.messages = messages
         self.update_chat()
         self["status"].setText("LOADED FROM HISTORY")
+
+    def open_crash_log_viewer(self):
+        if self.busy:
+            return
+        self.session.openWithCallback(
+            self.crash_log_callback,
+            CiefpAICrashLogScreen
+        )
+
+    def crash_log_callback(self, result=None):
+        if not result:
+            return
+        if isinstance(result, dict) and result.get("action") == "ask_ai":
+            question = result.get("question", "")
+            if question:
+                self["input"].setText(question)
+                self.send_message()
 
     def open_keyboard(self):
         if self.busy:

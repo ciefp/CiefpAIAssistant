@@ -1,26 +1,30 @@
 import os
 import glob
 import datetime
-
+import re
 
 LOG_DIRS = [
     "/home/root/logs",
     "/tmp",
     "/var/log",
 ]
-
 CRASH_PATTERNS = [
-    "/home/root/logs/enigma2_crash_*.log",
-    "/tmp/enigma2_crash_*.log",
     "/home/root/logs/*crash*.log",
+    "/home/root/logs/enigma2_crash_*.log",
+    "/home/root/logs/*enigma2*crash*.log",
+    "/tmp/*crash*.log",
+    "/tmp/enigma2_crash_*.log",
+    "/tmp/*enigma2*crash*.log",
+    "/var/log/*crash*.log",
+    "/media/hdd/*crash*.log",
+    "/media/usb/*crash*.log",
 ]
-
 DEBUG_LOG_CANDIDATES = [
     "/home/root/logs/enigma2_debug.log",
     "/tmp/enigma2_debug.log",
     "/tmp/enigma2.log",
+    "/home/root/logs/enigma2.log",
 ]
-
 
 def _read_tail(path, max_lines=200):
     """Čita poslednjih max_lines linija fajla bez učitavanja celog u memoriju."""
@@ -57,15 +61,19 @@ def _file_info(path):
     except Exception:
         return None
 
-
 def find_crash_logs():
-    """Pronalazi sve crash log fajlove, najnoviji prvi."""
     found = {}
     for pattern in CRASH_PATTERNS:
         for path in glob.glob(pattern):
             if os.path.isfile(path):
                 found[path] = os.path.getmtime(path)
-    # sortiraj najnoviji prvi
+
+    # fallback: pretraži /home/root/logs za sve .log fajlove sa "crash" u imenu
+    if not found:
+        for path in glob.glob("/home/root/logs/*.log"):
+            if "crash" in os.path.basename(path).lower():
+                found[path] = os.path.getmtime(path)
+
     sorted_paths = sorted(found.keys(), key=lambda p: found[p], reverse=True)
     return sorted_paths
 
@@ -90,6 +98,71 @@ def find_debug_log():
         except Exception:
             continue
     return None
+
+def read_latest_crash_log(max_lines=400):
+    """Vraća ceo poslednji crash log (ili None)."""
+    paths = find_crash_logs()
+    if not paths:
+        return None
+    path = paths[0]
+    try:
+        with open(path, "r", errors="ignore") as f:
+            lines = f.readlines()
+        return "".join(lines[:max_lines])
+    except Exception:
+        return None
+def extract_crash_info():
+    paths = find_crash_logs()
+    if not paths:
+        return {"error": "No crash log found."}
+    path = paths[0]
+    try:
+        with open(path, "r", errors="ignore") as f:
+            content = f.read()
+    except Exception as e:
+        return {"error": "Cannot read crash log: " + str(e)}
+
+    result = {
+        "path": path,
+        "header": {},
+        "traceback": "",
+        "file": None,
+        "line": None,
+        "error_type": None,
+        "message": None,
+    }
+
+    for line in content.splitlines()[:25]:
+        if "=" in line:
+            k, v = line.split("=", 1)
+            result["header"][k.strip()] = v.strip()
+
+    # Uzmi poslednji Traceback blok (ako postoji)
+    tb_matches = list(re.finditer(r"Traceback \(most recent call last\):.*?(?=\n\[ePyObject\]|\ndmesg|\Z)", content, re.DOTALL))
+    tb_text = tb_matches[-1].group(0) if tb_matches else content
+
+    tb_lines = []
+    for line in tb_text.splitlines():
+        if line.strip().startswith("[ePyObject]"):
+            break
+        tb_lines.append(line)
+    result["traceback"] = "\n".join(tb_lines[-25:])
+
+    files = re.findall(r'File "([^"]+)", line (\d+), in (\S+)', tb_text)
+    if files:
+        result["file"], result["line"], _ = files[-1]
+
+    m = re.search(
+        r"(AttributeError|ImportError|NameError|TypeError|KeyError|ValueError|"
+        r"IndexError|ModuleNotFoundError|SyntaxError|RuntimeError|OSError|"
+        r"IOError|ParseError|Exception):\s*(.*)",
+        tb_text,
+    )
+    if m:
+        result["error_type"] = m.group(1)
+        result["message"] = m.group(2).strip()[:200]
+
+    return result
 
 def get_crash_summary(max_logs=3, max_lines=120):
     """Vraća formatiran pregled najnovijih crash logova."""

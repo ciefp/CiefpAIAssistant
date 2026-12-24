@@ -78,6 +78,7 @@ config.plugins.ciefpai.language = ConfigSelection(
         ("bs", "Bosanski"),
         ("en", "English"),
         ("de", "Deutsch"),
+        ("tr", "Türkçe"),
     ]
 )
 
